@@ -1,7 +1,9 @@
+import { matchTieBreakTarget, normalizeConfig } from "./rules.js";
+import { initTieBreak } from "./tiebreak.js";
 import type { MatchConfig, MatchState } from "./types.js";
 
 export function createMatch(config: MatchConfig): MatchState {
-  return {
+  const state: MatchState = {
     config,
     score: {
       A: { points: "0", games: 0, sets: 0, setGames: [0] },
@@ -15,4 +17,12 @@ export function createMatch(config: MatchConfig): MatchState {
     announce: null,
     history: [],
   };
+
+  // Best of 1 whose only set is replaced by a match tie-break: start straight in it.
+  const rules = normalizeConfig(config);
+  const matchTarget = matchTieBreakTarget(rules.finalSet);
+  if (rules.setsToWin === 1 && matchTarget !== null) {
+    return { ...state, phase: "superTieBreak", tieBreak: initTieBreak(matchTarget, state.serving) };
+  }
+  return state;
 }

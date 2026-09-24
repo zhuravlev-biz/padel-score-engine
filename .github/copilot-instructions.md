@@ -10,7 +10,8 @@ Repository: https://github.com/zhuravlev-biz/padel-score-engine
 - **Single-package library** (not a monorepo)
 - Source lives in `src/`, built output in `dist/`
 - Entry point: `src/index.ts` — re-exports public API only
-- Key modules: `types.ts`, `scoring.ts`, `match.ts`, `serve.ts`, `tiebreak.ts`, `undo.ts`
+- Key modules: `types.ts`, `rules.ts` (`normalizeConfig` + format rules), `scoring.ts`, `live-config.ts` (mid-match `set*` helpers), `match.ts`, `serve.ts`, `tiebreak.ts`, `undo.ts`
+- Read rules through `normalizeConfig(state.config)`; never write normalized values back into the stored `config`
 - Immutable state transitions — every function returns a new `MatchState`, never mutates
 
 ## Scoring modes
