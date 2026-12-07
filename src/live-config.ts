@@ -65,9 +65,8 @@ function reconcileFinalSet(state: Readonly<MatchState>, next: MatchState): Reado
 }
 
 /**
- * Changes the deciding-set rule on a live match (`config.finalSet`). When the
- * config also carries the legacy `superTieBreak` flag it is kept in sync
- * (`true` exactly for `matchTieBreak10`). The phase converts as described in
+ * Changes the deciding-set rule on a live match (`config.finalSet`). The legacy
+ * `superTieBreak` flag is kept in sync (`true` exactly for `matchTieBreak10`). The phase converts as described in
  * `reconcileFinalSet`. Not a point: no history snapshot, not undoable on its
  * own; no-op (same reference) when finished or the effective rule already matches.
  */
@@ -77,9 +76,7 @@ export function setFinalSet(state: Readonly<MatchState>, rule: FinalSetRule): Re
   }
   const config: MatchConfig = {
     ...state.config,
-    ...(state.config.superTieBreak === undefined
-      ? {}
-      : { superTieBreak: rule === "matchTieBreak10" }),
+    superTieBreak: rule === "matchTieBreak10",
     finalSet: rule,
   };
   return reconcileFinalSet(state, { ...state, config });
@@ -118,7 +115,7 @@ export function setSuperTieBreak(
     return setFinalSet(state, enabled ? "matchTieBreak10" : "sameAsOthers");
   }
 
-  if ((state.config.superTieBreak ?? false) === enabled) return state;
+  if (state.config.superTieBreak === enabled) return state;
   return reconcileFinalSet(state, {
     ...state,
     config: { ...state.config, superTieBreak: enabled },

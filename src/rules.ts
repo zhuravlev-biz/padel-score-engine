@@ -12,16 +12,47 @@ const SETS_TO_WIN: Record<MatchConfig["sets"], NormalizedConfig["setsToWin"]> = 
   5: 3,
 };
 
+// Runtime guards for configs that arrive untyped (persisted JSON, JS callers).
+const VALID_SETS: readonly number[] = [1, 3, 5];
+const VALID_GAMES_PER_SET: readonly number[] = [4, 6, 8];
+const VALID_TIE_BREAK_TO: readonly number[] = [5, 7, 10];
+const VALID_FINAL_SET: readonly string[] = [
+  "sameAsOthers",
+  "advantage",
+  "tieBreak10",
+  "matchTieBreak7",
+  "matchTieBreak10",
+];
+
 /**
  * Resolves every optional `MatchConfig` field to its effective value. Pure: the
  * input (which is persisted inside `MatchState`) is never rewritten, so v1
  * configs round-trip unchanged. `finalSet` wins over the legacy `superTieBreak`.
+ *
+ * Throws `RangeError` on a value outside the documented domain, and when
+ * `tieBreakAt` is below `gamesPerSet - 1` (the set would then be won by the
+ * tie-break with fewer than `gamesPerSet` games).
  */
 export function normalizeConfig(config: Readonly<MatchConfig>): NormalizedConfig {
+  if (!VALID_SETS.includes(config.sets)) {
+    throw new RangeError(`sets must be 1, 3 or 5, got ${config.sets}`);
+  }
   const gamesPerSet = config.gamesPerSet ?? 6;
+  if (!VALID_GAMES_PER_SET.includes(gamesPerSet)) {
+    throw new RangeError(`gamesPerSet must be 4, 6 or 8, got ${gamesPerSet}`);
+  }
+  const tieBreakTo = config.tieBreakTo ?? 7;
+  if (!VALID_TIE_BREAK_TO.includes(tieBreakTo)) {
+    throw new RangeError(`tieBreakTo must be 5, 7 or 10, got ${tieBreakTo}`);
+  }
+  if (config.finalSet !== undefined && !VALID_FINAL_SET.includes(config.finalSet)) {
+    throw new RangeError(`unknown finalSet rule ${config.finalSet}`);
+  }
   const tieBreakAt = config.tieBreakAt === undefined ? gamesPerSet : config.tieBreakAt;
-  if (tieBreakAt !== null && !(Number.isInteger(tieBreakAt) && tieBreakAt >= 1)) {
-    throw new RangeError(`tieBreakAt must be a positive integer or null, got ${tieBreakAt}`);
+  if (tieBreakAt !== null && !(Number.isInteger(tieBreakAt) && tieBreakAt >= gamesPerSet - 1)) {
+    throw new RangeError(
+      `tieBreakAt must be null or an integer >= gamesPerSet - 1 (${gamesPerSet - 1}), got ${tieBreakAt}`,
+    );
   }
   return {
     sets: config.sets,
@@ -29,7 +60,7 @@ export function normalizeConfig(config: Readonly<MatchConfig>): NormalizedConfig
     scoringMode: config.scoringMode,
     gamesPerSet,
     tieBreakAt,
-    tieBreakTo: config.tieBreakTo ?? 7,
+    tieBreakTo,
     finalSet: config.finalSet ?? (config.superTieBreak ? "matchTieBreak10" : "sameAsOthers"),
     firstServer: config.firstServer ?? "A",
   };

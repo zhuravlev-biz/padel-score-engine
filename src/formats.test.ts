@@ -64,33 +64,61 @@ describe("normalizeConfig", () => {
   });
 
   it("tieBreakAt defaults to gamesPerSet; null is kept", () => {
-    expect(normalizeConfig({ sets: 1, scoringMode: "advantage", gamesPerSet: 8 }).tieBreakAt).toBe(
-      8,
-    );
     expect(
-      normalizeConfig({ sets: 1, scoringMode: "advantage", tieBreakAt: null }).tieBreakAt,
+      normalizeConfig({ sets: 1, scoringMode: "advantage", superTieBreak: false, gamesPerSet: 8 })
+        .tieBreakAt,
+    ).toBe(8);
+    expect(
+      normalizeConfig({ sets: 1, scoringMode: "advantage", superTieBreak: false, tieBreakAt: null })
+        .tieBreakAt,
     ).toBeNull();
   });
 
   it("rejects a non-integer or non-positive tieBreakAt", () => {
-    expect(() => normalizeConfig({ sets: 1, scoringMode: "advantage", tieBreakAt: 0 })).toThrow(
-      RangeError,
-    );
-    expect(() => normalizeConfig({ sets: 1, scoringMode: "advantage", tieBreakAt: 2.5 })).toThrow(
-      RangeError,
-    );
+    expect(() =>
+      normalizeConfig({ sets: 1, scoringMode: "advantage", superTieBreak: false, tieBreakAt: 0 }),
+    ).toThrow(RangeError);
+    expect(() =>
+      normalizeConfig({ sets: 1, scoringMode: "advantage", superTieBreak: false, tieBreakAt: 2.5 }),
+    ).toThrow(RangeError);
+  });
+
+  it("rejects a tieBreakAt that would end a set below gamesPerSet", () => {
+    const base: MatchConfig = { sets: 3, scoringMode: "advantage", superTieBreak: false };
+    expect(() => normalizeConfig({ ...base, tieBreakAt: 4 })).toThrow(RangeError);
+    expect(normalizeConfig({ ...base, tieBreakAt: 5 }).tieBreakAt).toBe(5);
+    expect(normalizeConfig({ ...base, gamesPerSet: 4, tieBreakAt: 3 }).tieBreakAt).toBe(3);
+    expect(() => normalizeConfig({ ...base, gamesPerSet: 4, tieBreakAt: 2 })).toThrow(RangeError);
+    expect(normalizeConfig({ ...base, tieBreakAt: 12 }).tieBreakAt).toBe(12);
+  });
+
+  it.each([
+    '{"sets":2,"scoringMode":"advantage","superTieBreak":false}',
+    '{"sets":3,"scoringMode":"advantage","superTieBreak":false,"gamesPerSet":5}',
+    '{"sets":3,"scoringMode":"advantage","superTieBreak":false,"tieBreakTo":9}',
+    '{"sets":3,"scoringMode":"advantage","superTieBreak":false,"finalSet":"noTieBreak"}',
+  ])("rejects an untyped config outside the domain: %s", (json) => {
+    const config: MatchConfig = JSON.parse(json);
+    expect(() => normalizeConfig(config)).toThrow(RangeError);
+    expect(() => createMatch(config)).toThrow(RangeError);
   });
 
   it("never rewrites the stored config", () => {
-    const config: MatchConfig = Object.freeze({ sets: 3, scoringMode: "advantage" });
+    const config: MatchConfig = Object.freeze({
+      sets: 3,
+      scoringMode: "advantage",
+      superTieBreak: false,
+    });
     const s = games(createMatch(config), "AAAAAA");
     expect(s.config).toBe(config);
-    expect(JSON.stringify(s.config)).toBe('{"sets":3,"scoringMode":"advantage"}');
+    expect(JSON.stringify(s.config)).toBe(
+      '{"sets":3,"scoringMode":"advantage","superTieBreak":false}',
+    );
   });
 });
 
 describe("best of 1", () => {
-  const config: MatchConfig = { sets: 1, scoringMode: "advantage" };
+  const config: MatchConfig = { sets: 1, scoringMode: "advantage", superTieBreak: false };
 
   it("winning the only set wins the match", () => {
     const s = games(createMatch(config), "AAAABBAA");
@@ -126,7 +154,12 @@ describe("best of 1", () => {
 });
 
 describe("finalSet: advantage", () => {
-  const config: MatchConfig = { sets: 3, scoringMode: "advantage", finalSet: "advantage" };
+  const config: MatchConfig = {
+    sets: 3,
+    scoringMode: "advantage",
+    superTieBreak: false,
+    finalSet: "advantage",
+  };
 
   it("earlier sets still use a tie-break at 6-6", () => {
     const s = games(createMatch(config), ALL6);
@@ -157,7 +190,12 @@ describe("finalSet: advantage", () => {
 });
 
 describe("finalSet: tieBreak10", () => {
-  const config: MatchConfig = { sets: 3, scoringMode: "advantage", finalSet: "tieBreak10" };
+  const config: MatchConfig = {
+    sets: 3,
+    scoringMode: "advantage",
+    superTieBreak: false,
+    finalSet: "tieBreak10",
+  };
 
   it("non-final sets keep the 7-point tie-break", () => {
     let s = games(createMatch(config), ALL6);
@@ -191,7 +229,12 @@ describe("finalSet: tieBreak10", () => {
 });
 
 describe("finalSet: matchTieBreak7", () => {
-  const config: MatchConfig = { sets: 3, scoringMode: "advantage", finalSet: "matchTieBreak7" };
+  const config: MatchConfig = {
+    sets: 3,
+    scoringMode: "advantage",
+    superTieBreak: false,
+    finalSet: "matchTieBreak7",
+  };
 
   it("replaces the deciding set with a 7-point match tie-break", () => {
     let s = games(createMatch(config), SETS_1_1);
@@ -212,6 +255,7 @@ describe("Fast4: 4-game sets, tie-break at 3-3 to 5, golden point", () => {
   const config: MatchConfig = {
     sets: 3,
     scoringMode: "goldenPoint",
+    superTieBreak: false,
     gamesPerSet: 4,
     tieBreakAt: 3,
     tieBreakTo: 5,
@@ -259,7 +303,12 @@ describe("Fast4: 4-game sets, tie-break at 3-3 to 5, golden point", () => {
 });
 
 describe("short sets: 4 games, tie-break at 4-4", () => {
-  const config: MatchConfig = { sets: 3, scoringMode: "advantage", gamesPerSet: 4 };
+  const config: MatchConfig = {
+    sets: 3,
+    scoringMode: "advantage",
+    superTieBreak: false,
+    gamesPerSet: 4,
+  };
 
   it("4-3 does not win; 5-3 does", () => {
     let s = games(createMatch(config), "ABABABA");
@@ -287,7 +336,12 @@ describe("short sets: 4 games, tie-break at 4-4", () => {
 });
 
 describe("pro set: one set to 8 games", () => {
-  const config: MatchConfig = { sets: 1, scoringMode: "advantage", gamesPerSet: 8 };
+  const config: MatchConfig = {
+    sets: 1,
+    scoringMode: "advantage",
+    superTieBreak: false,
+    gamesPerSet: 8,
+  };
 
   it("no tie-break at 6-6 or 7-7; 8-6 wins", () => {
     let s = games(createMatch(config), `${ALL6}AB`);
@@ -310,7 +364,12 @@ describe("pro set: one set to 8 games", () => {
 });
 
 describe("tieBreakAt: null (advantage sets throughout)", () => {
-  const config: MatchConfig = { sets: 3, scoringMode: "advantage", tieBreakAt: null };
+  const config: MatchConfig = {
+    sets: 3,
+    scoringMode: "advantage",
+    superTieBreak: false,
+    tieBreakAt: null,
+  };
 
   it("every set plays on until a 2-game margin", () => {
     let s = games(createMatch(config), ALL6);
@@ -327,7 +386,12 @@ describe("tieBreakAt: null (advantage sets throughout)", () => {
 });
 
 describe("best of 5 with matchTieBreak10", () => {
-  const config: MatchConfig = { sets: 5, scoringMode: "advantage", finalSet: "matchTieBreak10" };
+  const config: MatchConfig = {
+    sets: 5,
+    scoringMode: "advantage",
+    superTieBreak: false,
+    finalSet: "matchTieBreak10",
+  };
 
   it("sets 1-4 use a 7-point tie-break; 2-2 goes to a 10-point match tie-break", () => {
     let s = games(createMatch(config), "AAAAAABBBBBB");
@@ -359,6 +423,7 @@ describe("undo across the new transitions", () => {
     const config: MatchConfig = {
       sets: 3,
       scoringMode: "goldenPoint",
+      superTieBreak: false,
       gamesPerSet: 4,
       tieBreakAt: 3,
       tieBreakTo: 5,
@@ -376,7 +441,12 @@ describe("undo across the new transitions", () => {
   });
 
   it("undoes into and out of a 7-point match tie-break", () => {
-    const config: MatchConfig = { sets: 3, scoringMode: "advantage", finalSet: "matchTieBreak7" };
+    const config: MatchConfig = {
+      sets: 3,
+      scoringMode: "advantage",
+      superTieBreak: false,
+      finalSet: "matchTieBreak7",
+    };
     const before = points(games(createMatch(config), "AAAAAABBBBB"), "BBB");
     const mtb = points(before, "B");
     expect(mtb.phase).toBe("superTieBreak");
@@ -392,7 +462,12 @@ describe("undo across the new transitions", () => {
   });
 
   it("undoes the match-winning game of an advantage final set", () => {
-    const config: MatchConfig = { sets: 3, scoringMode: "advantage", finalSet: "advantage" };
+    const config: MatchConfig = {
+      sets: 3,
+      scoringMode: "advantage",
+      superTieBreak: false,
+      finalSet: "advantage",
+    };
     const s = games(createMatch(config), `${SETS_1_1 + ALL6}ABA`);
     const almost = points(s, "AAA");
     const done = points(almost, "A");
@@ -426,7 +501,7 @@ describe("legacy superTieBreak equivalence", () => {
       for (let seed = 1; seed <= 20; seed++) {
         const legacy = randomRun({ sets, scoringMode: "advantage", superTieBreak: true }, seed);
         const modern = randomRun(
-          { sets, scoringMode: "advantage", finalSet: "matchTieBreak10" },
+          { sets, scoringMode: "advantage", superTieBreak: false, finalSet: "matchTieBreak10" },
           seed,
         );
         expect(modern.map(withoutConfig)).toEqual(legacy.map(withoutConfig));
@@ -434,10 +509,13 @@ describe("legacy superTieBreak equivalence", () => {
     },
   );
 
-  it("superTieBreak omitted ≡ superTieBreak: false", () => {
+  it("finalSet: sameAsOthers ≡ superTieBreak: false", () => {
     for (let seed = 1; seed <= 20; seed++) {
       const a = randomRun({ sets: 3, scoringMode: "starPoint", superTieBreak: false }, seed);
-      const b = randomRun({ sets: 3, scoringMode: "starPoint" }, seed);
+      const b = randomRun(
+        { sets: 3, scoringMode: "starPoint", superTieBreak: false, finalSet: "sameAsOthers" },
+        seed,
+      );
       expect(b.map(withoutConfig)).toEqual(a.map(withoutConfig));
     }
   });
@@ -502,7 +580,12 @@ describe("5- and 10-point tie-break mechanics", () => {
 
   it("serving side parity holds through a 10-point tie-break", () => {
     let s = games(
-      createMatch({ sets: 3, scoringMode: "advantage", finalSet: "tieBreak10" }),
+      createMatch({
+        sets: 3,
+        scoringMode: "advantage",
+        superTieBreak: false,
+        finalSet: "tieBreak10",
+      }),
       SETS_1_1 + ALL6,
     );
     for (let i = 1; i <= 18; i++) {
@@ -514,7 +597,7 @@ describe("5- and 10-point tie-break mechanics", () => {
 });
 
 describe("setFinalSet", () => {
-  const base: MatchConfig = { sets: 3, scoringMode: "advantage" };
+  const base: MatchConfig = { sets: 3, scoringMode: "advantage", superTieBreak: false };
 
   it("turns a pristine final set into a match tie-break of the chosen length", () => {
     const s = games(createMatch(base), SETS_1_1);
@@ -555,6 +638,17 @@ describe("setFinalSet", () => {
     expect(tb.tieBreak?.target).toBe(7);
   });
 
+  it("reopens a best-of-1 lone match tie-break as a full set before its first point", () => {
+    const lone = createMatch({ ...base, sets: 1, finalSet: "matchTieBreak10" });
+    expect(lone.phase).toBe("superTieBreak");
+    const full = setFinalSet(lone, "sameAsOthers");
+    expect(full.phase).toBe("inProgress");
+    expect(full.tieBreak).toBeNull();
+    expect(games(full, "AAAAAA").winner).toBe("A");
+    const started = points(lone, "A");
+    expect(setFinalSet(started, "sameAsOthers").phase).toBe("superTieBreak");
+  });
+
   it("is a no-op when the effective rule already matches or the match is over", () => {
     const legacy = createMatch({ ...base, superTieBreak: true });
     expect(setFinalSet(legacy, "matchTieBreak10")).toBe(legacy);
@@ -570,9 +664,10 @@ describe("setFinalSet", () => {
       finalSet: "matchTieBreak7",
     });
     const plain = createMatch(base);
-    expect(setFinalSet(plain, "matchTieBreak7").config).toEqual({
+    expect(setFinalSet(plain, "matchTieBreak10").config).toEqual({
       ...base,
-      finalSet: "matchTieBreak7",
+      superTieBreak: true,
+      finalSet: "matchTieBreak10",
     });
   });
 

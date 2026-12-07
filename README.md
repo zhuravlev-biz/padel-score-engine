@@ -12,7 +12,7 @@ Author: [Alexey Zhuravlev](https://www.zhuravlev.biz/en).
 - **Star Point mode** (FIP 2026) — advantage up to 2×, then sudden-death
 - Golden Point mode (default for padel)
 - Advantage/Deuce mode (tennis-style)
-- Tie-break (7 points, 2-point lead; 10-point final-set tie-break; 5-point short-set tie-break)
+- Tie-break (7 points, 2-point lead; 10-point final-set tie-break; Fast4-style 5-point tie-break)
 - Super / match tie-break (10 or 7 points, 2-point lead, played instead of the final set)
 - Configurable sets (best of 1, 3 or 5), games per set (4, 6, 8), tie-break score or advantage sets
 - Tennis formats: Grand Slam final set, advantage final set, pro set, ITF short sets, Fast4
@@ -269,10 +269,10 @@ Creates a new match with the given configuration.
 |---|---|---|
 | `sets` | `1 \| 3 \| 5` | Best of 1, 3 or 5 sets |
 | `scoringMode` | `'goldenPoint' \| 'advantage' \| 'starPoint'` | Deuce resolution mode (`goldenPoint` = tennis No-Ad) |
-| `superTieBreak` | `boolean` | Optional, legacy. Same as `finalSet: 'matchTieBreak10'`; ignored when `finalSet` is set |
+| `superTieBreak` | `boolean` | Legacy switch, same as `finalSet: 'matchTieBreak10'`; ignored when `finalSet` is set (pass `false` with `finalSet`). Still required so `state.config.superTieBreak` keeps its 1.x type |
 | `gamesPerSet` | `4 \| 6 \| 8` | Optional. Games to win a set, 2-game margin (default `6`) |
 | `tieBreakAt` | `number \| null` | Optional. Games-all score that starts a tie-break (default `gamesPerSet`); `null` = advantage sets |
-| `tieBreakTo` | `5 \| 7 \| 10` | Optional. Tie-break length (default `7`). `5` = short-set tie-break: first to 5, the point at 4-4 decides |
+| `tieBreakTo` | `5 \| 7 \| 10` | Optional. Tie-break length (default `7`). `5` = Fast4-style short tie-break: first to 5, the point at 4-4 decides |
 | `finalSet` | `FinalSetRule` | Optional. Deciding-set rule (see below) |
 | `teamNames` | `{ A: string; B: string }` | Optional display names |
 | `firstServer` | `Team` | Optional. Which team serves first (defaults to `'A'`) |
@@ -290,22 +290,22 @@ Creates a new match with the given configuration.
 Match tie-breaks of either length report `phase: 'superTieBreak'`; `tieBreak.target` holds the
 length. With `sets: 1` and a match tie-break rule the match starts directly in the match
 tie-break. All new fields are optional: v1 configs, and `MatchState` JSON persisted by earlier
-versions, behave exactly as before.
+versions, behave exactly as before (serialised state and history are byte-identical to 1.2.0).
 
 ```ts
 // Fast4: 4-game sets, tie-break at 3-3 to 5 (sudden death at 4-4), no-ad deciding point
-createMatch({ sets: 3, scoringMode: 'goldenPoint', gamesPerSet: 4, tieBreakAt: 3, tieBreakTo: 5 });
+createMatch({ sets: 3, scoringMode: 'goldenPoint', superTieBreak: false, gamesPerSet: 4, tieBreakAt: 3, tieBreakTo: 5 });
 
 // Grand Slam: best of 5, 10-point tie-break at 6-6 in the fifth set
-createMatch({ sets: 5, scoringMode: 'advantage', finalSet: 'tieBreak10' });
+createMatch({ sets: 5, scoringMode: 'advantage', superTieBreak: false, finalSet: 'tieBreak10' });
 
 // Pro set to 8 (tie-break at 8-8)
-createMatch({ sets: 1, scoringMode: 'advantage', gamesPerSet: 8 });
+createMatch({ sets: 1, scoringMode: 'advantage', superTieBreak: false, gamesPerSet: 8 });
 ```
 
 ### `normalizeConfig(config: MatchConfig): NormalizedConfig`
 
-Resolves every default: `{ sets, setsToWin, scoringMode, gamesPerSet, tieBreakAt, tieBreakTo, finalSet, firstServer }`. Pure - the engine uses it wherever it reads a rule and never writes the result back into the stored `config`. Throws `RangeError` when `tieBreakAt` is neither `null` nor a positive integer.
+Resolves every default: `{ sets, setsToWin, scoringMode, gamesPerSet, tieBreakAt, tieBreakTo, finalSet, firstServer }`. Pure - the engine uses it wherever it reads a rule and never writes the result back into the stored `config`. Throws `RangeError` on a value outside the documented domain (`sets`, `gamesPerSet`, `tieBreakTo`, `finalSet` from untyped JSON) and when `tieBreakAt` is neither `null` nor an integer `>= gamesPerSet - 1` (a lower value would end a set with fewer than `gamesPerSet` games). `createMatch` and `scorePoint` call it, so an invalid config fails at creation.
 
 ### `scorePoint(state: MatchState, team: Team): MatchState`
 
@@ -323,7 +323,7 @@ On a config that sets `finalSet`, it delegates to `setFinalSet` (`true` → `'ma
 
 ### `setFinalSet(state: MatchState, rule: FinalSetRule): MatchState`
 
-Changes the deciding-set rule on a live match. A legacy `superTieBreak` flag, when present, is kept equal to `rule === 'matchTieBreak10'`. If the decider has not effectively started the phase converts: a pristine final set becomes a match tie-break, a pristine match tie-break is re-targeted or reopened as a full set, and a pristine final-set tie-break at games-all takes the new form (or disappears for `'advantage'`). Otherwise only the config changes. No-op on finished matches or when the effective rule already matches; not undoable on its own.
+Changes the deciding-set rule on a live match. The legacy `superTieBreak` flag is kept equal to `rule === 'matchTieBreak10'`. If the decider has not effectively started the phase converts: a pristine final set becomes a match tie-break, a pristine match tie-break is re-targeted or reopened as a full set, and a pristine final-set tie-break at games-all takes the new form (or disappears for `'advantage'`). Otherwise only the config changes. No-op on finished matches or when the effective rule already matches; not undoable on its own.
 
 ### `setScoringMode(state: MatchState, mode: ScoringMode): MatchState`
 

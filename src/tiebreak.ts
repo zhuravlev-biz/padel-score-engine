@@ -2,7 +2,7 @@ import { opponent } from "./serve.js";
 import type { Team, TieBreakState } from "./types.js";
 
 /**
- * Target of the ITF short-set tie-break (Rules of Tennis, App. VI): first to 5
+ * Target of the Fast4 short tie-break (Tennis Australia Fast4 rules): first to 5
  * points, and at 4-4 the next point decides - i.e. no 2-point margin.
  */
 export const SHORT_TIE_BREAK_TARGET = 5;

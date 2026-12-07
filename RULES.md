@@ -6,8 +6,9 @@ This document describes the padel/tennis scoring rules implemented by `padel-sco
 > published by the [International Padel Federation (FIP)](https://www.padelfip.com/).
 >
 > **Tennis formats:** ITF *Rules of Tennis 2026*, Rules 5-7 and Appendix VI (Alternative
-> procedures and scoring methods) - short sets, the short-set tie-break, match tie-breaks
-> and the final-set tie-break to 10.
+> procedures and scoring methods) - short sets, match tie-breaks and the final-set tie-break
+> to 10. The 5-point tie-break with a deciding point at 4-4 is the Fast4 (Tennis Australia)
+> short tie-break.
 >
 > Star Point announcement: [Between innovation and tradition: introducing the "Star Point"](https://www.padelfip.com/2025/12/between-innovation-and-tradition-introducing-the-star-point-the-scoring-system-that-appeals-to-everyone/) — padelfip.com, December 2025.
 
@@ -80,10 +81,10 @@ engine calls it wherever it reads a rule and never writes the result back, so a 
 |-------|--------|---------|---------|
 | `sets` | `1 \| 3 \| 5` | - | Best of N; sets needed = ceil(N / 2) |
 | `gamesPerSet` | `4 \| 6 \| 8` | `6` | Games needed to win a set (2-game margin) |
-| `tieBreakAt` | positive integer or `null` | `gamesPerSet` | Games-all score that starts a tie-break; `null` = advantage sets |
+| `tieBreakAt` | integer `>= gamesPerSet - 1`, or `null` | `gamesPerSet` | Games-all score that starts a tie-break; `null` = advantage sets |
 | `tieBreakTo` | `5 \| 7 \| 10` | `7` | Tie-break length in every set the final-set rule does not override |
 | `finalSet` | see below | `superTieBreak ? "matchTieBreak10" : "sameAsOthers"` | How the deciding set is played |
-| `superTieBreak` | `boolean` | `false` | Legacy switch ≙ `finalSet: "matchTieBreak10"`; ignored when `finalSet` is given |
+| `superTieBreak` | `boolean` | required | Legacy switch ≙ `finalSet: "matchTieBreak10"`; ignored when `finalSet` is given (pass `false` with it) |
 
 ### Final-set rules
 
@@ -103,6 +104,8 @@ length. In best of 1 with a match tie-break rule the match *is* a lone match tie
 `createMatch` starts in phase `"superTieBreak"`.
 
 ### Common formats
+
+Format fields only; every config also carries `scoringMode` and `superTieBreak: false`.
 
 | Format | Config |
 |--------|--------|
@@ -148,7 +151,7 @@ Entered when both teams reach the set's tie-break score (default 6 games all).
 - Target: **7 points** (`tieBreakTo`, or 10 in a `tieBreak10` final set) with a
   **2-point lead** required. At 6-6 (or any subsequent equal score) play continues until one
   team leads by 2.
-- **Short-set tie-break** (`tieBreakTo: 5`, ITF App. VI): first to **5 points**; at 4-4 the
+- **Short tie-break** (`tieBreakTo: 5`, Fast4): first to **5 points**; at 4-4 the
   next point decides (no 2-point lead). The engine keys this off `target === 5`.
 - Star Point mode does **not** apply — standard 2-point-lead rules always govern tie-breaks.
 
@@ -175,8 +178,8 @@ final set is played.
 
 ## Changing the format mid-match
 
-`setFinalSet(state, rule)` changes `config.finalSet` on a live match (and keeps a legacy
-`superTieBreak` flag, when present, equal to `rule === "matchTieBreak10"`). If the decider has
+`setFinalSet(state, rule)` changes `config.finalSet` on a live match (and keeps the legacy
+`superTieBreak` flag equal to `rule === "matchTieBreak10"`). If the decider has
 not effectively started the phase converts: a pristine final set becomes a match tie-break; a
 pristine match tie-break is re-targeted or reopened as a full set; a pristine final-set
 tie-break at games-all takes the new rule's form (including no tie-break for `advantage`).
@@ -331,7 +334,7 @@ During tie-breaks, scores are announced numerically: `"{server points} — {rece
 
 | # | Scenario | Expected |
 |---|----------|----------|
-| 13.1 | `normalizeConfig` | v1 defaults; `superTieBreak` → `matchTieBreak10`; `finalSet` wins; `tieBreakAt` default / `null`; invalid `tieBreakAt` throws; stored config never rewritten |
+| 13.1 | `normalizeConfig` | v1 defaults; `superTieBreak` → `matchTieBreak10`; `finalSet` wins; `tieBreakAt` default / `null`; invalid values and `tieBreakAt < gamesPerSet - 1` throw; stored config never rewritten |
 | 13.2 | Best of 1 | One set wins the match; 7-6 via tie-break; lone match tie-break from `createMatch` |
 | 13.3 | `finalSet: advantage` | Earlier sets tie-break at 6-6; final set plays on to 9-7 / 10-8 |
 | 13.4 | `finalSet: tieBreak10` | 7-point tie-breaks before; final set 6-6 → tie-break to 10, margin 2; with `tieBreakAt: null` at `gamesPerSet`-all |
@@ -342,7 +345,7 @@ During tie-breaks, scores are announced numerically: `"{server points} — {rece
 | 13.9 | `tieBreakAt: null` | Every set plays on until a 2-game margin |
 | 13.10 | Best of 5 + `matchTieBreak10` | 7-point tie-breaks in sets 1-4; 2-2 → 10-point match tie-break; identical to legacy |
 | 13.11 | Undo | Across tie-break start, 5-point deciding point, match tie-break start / finish, advantage final-set finish |
-| 13.12 | Legacy equivalence | `superTieBreak: true` ≡ `finalSet: matchTieBreak10` on random rallies; omitted ≡ `false`; both given → `finalSet` wins |
+| 13.12 | Legacy equivalence | `superTieBreak: true` ≡ `finalSet: matchTieBreak10` on random rallies; `sameAsOthers` ≡ `false`; both given → `finalSet` wins |
 | 13.13 | v1 persisted state | JSON state without new fields continues identically; config bytes unchanged |
 | 13.14 | Tie-break mechanics | Target 5 wins 5-4; 7 and 10 need margin 2; side parity through a 10-point tie-break |
 | 13.15 | `setFinalSet` / `setSuperTieBreak` | Phase conversions, re-targeting, no-ops, legacy flag sync, delegation |

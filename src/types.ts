@@ -25,13 +25,17 @@ export type FinalSetRule =
 export interface MatchConfig {
   sets: 1 | 3 | 5;
   scoringMode: ScoringMode;
-  /** Legacy switch, equivalent to `finalSet: "matchTieBreak10"`. Ignored when `finalSet` is set. */
-  superTieBreak?: boolean;
+  /**
+   * Legacy switch, equivalent to `finalSet: "matchTieBreak10"`. Ignored when `finalSet` is set.
+   * Stays required so that `MatchState.config.superTieBreak` keeps its 1.x type (`boolean`)
+   * for code that reads it; pass `false` alongside `finalSet` for the new formats.
+   */
+  superTieBreak: boolean;
   /** Games needed to win a set (with a 2-game margin). Default 6. */
   gamesPerSet?: 4 | 6 | 8;
   /** Games-all score that starts a tie-break. Default `gamesPerSet`; `null` = advantage sets. */
   tieBreakAt?: number | null;
-  /** Tie-break length. Default 7. `5` is the short-set tie-break: first to 5, no margin. */
+  /** Tie-break length. Default 7. `5` is the Fast4 short tie-break: first to 5, no margin. */
   tieBreakTo?: 5 | 7 | 10;
   /** Deciding-set rule. Default `superTieBreak ? "matchTieBreak10" : "sameAsOthers"`. */
   finalSet?: FinalSetRule;
