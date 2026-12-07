@@ -4,6 +4,8 @@ export type {
   ScoringMode,
   GamePoint,
   MatchConfig,
+  FinalSetRule,
+  NormalizedConfig,
   TeamScore,
   Score,
   MatchPhase,
@@ -13,7 +15,8 @@ export type {
 } from "./types.js";
 
 export { createMatch } from "./match.js";
-export { scorePoint, setScoringMode, setSuperTieBreak } from "./scoring.js";
+export { scorePoint, setFinalSet, setScoringMode, setSuperTieBreak } from "./scoring.js";
+export { normalizeConfig } from "./rules.js";
 export { undoLastPoint } from "./undo.js";
 export { formatAnnouncement } from "./announce.js";
 export { getServingSide } from "./serve-side.js";
