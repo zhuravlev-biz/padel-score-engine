@@ -3,11 +3,20 @@ import {
   isFinalSet,
   matchTieBreakTarget,
   normalizeConfig,
+  pointsMatchRules,
   setTieBreakRule,
 } from "./rules.js";
-import { opponent, tieBreakServer, toggleServe } from "./serve.js";
+import { opponent, pointsMatchServer, tieBreakServer, toggleServe } from "./serve.js";
 import { initTieBreak, scoreTieBreakPoint } from "./tiebreak.js";
-import type { GamePoint, MatchState, Score, Team, TeamScore } from "./types.js";
+import type {
+  GamePoint,
+  MatchState,
+  PointsMatchConfig,
+  PointsMatchState,
+  Score,
+  Team,
+  TeamScore,
+} from "./types.js";
 
 export { setFinalSet, setScoringMode, setSuperTieBreak } from "./live-config.js";
 
@@ -291,9 +300,57 @@ function scoreTieBreak(state: MatchState, team: Team): Readonly<MatchState> {
   return nextState;
 }
 
+function pointsMatchWinner(
+  pm: Readonly<PointsMatchState>,
+  team: Team,
+  rules: Readonly<Required<PointsMatchConfig>>,
+): { finished: boolean; winner: Team | null } {
+  if (rules.end === "raceTo") {
+    const finished = pm[team] >= rules.target;
+    return { finished, winner: finished ? team : null };
+  }
+  if (pm.A + pm.B < rules.target) return { finished: false, winner: null };
+  if (pm.A === pm.B) return { finished: true, winner: null };
+  return { finished: true, winner: pm.A > pm.B ? "A" : "B" };
+}
+
+function scorePointsMatch(
+  state: MatchState,
+  team: Team,
+  rules: Readonly<Required<PointsMatchConfig>>,
+): Readonly<MatchState> {
+  const previous = state.pointsMatch;
+  if (!previous) {
+    throw new Error("Points match state has no pointsMatch counts; create it with createMatch");
+  }
+  const pointsMatch: PointsMatchState = { ...previous, [team]: previous[team] + 1 };
+  const serving = pointsMatchServer(
+    pointsMatch.initialServer,
+    pointsMatch.A + pointsMatch.B,
+    rules.serveChange,
+  );
+  const next: MatchState = { ...state, pointsMatch, serving };
+
+  const { finished, winner } = pointsMatchWinner(pointsMatch, team, rules);
+  if (finished) {
+    return {
+      ...next,
+      phase: "finished",
+      winner,
+      announce: winner === null ? "Match drawn" : `Match ${teamLabel(state, winner)}`,
+    };
+  }
+  return { ...next, announce: `${pointsMatch[serving]} — ${pointsMatch[opponent(serving)]}` };
+}
+
 export function scorePoint(state: MatchState, team: Team): Readonly<MatchState> {
   if (state.phase === "finished") {
     throw new Error("Match is already finished");
+  }
+
+  const pointsRules = pointsMatchRules(state.config);
+  if (pointsRules !== null) {
+    return scorePointsMatch({ ...state, history: [...state.history, state] }, team, pointsRules);
   }
 
   const withHistory: MatchState = {

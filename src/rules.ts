@@ -4,6 +4,7 @@ import type {
   MatchPhase,
   MatchState,
   NormalizedConfig,
+  PointsMatchConfig,
 } from "./types.js";
 
 const SETS_TO_WIN: Record<MatchConfig["sets"], NormalizedConfig["setsToWin"]> = {
@@ -23,6 +24,46 @@ const VALID_FINAL_SET: readonly string[] = [
   "matchTieBreak7",
   "matchTieBreak10",
 ];
+const VALID_POINTS_END: readonly string[] = ["raceTo", "playAll"];
+const MAX_POINTS_TARGET = 999;
+
+/**
+ * Whether the config describes a points match. `null` counts as absent: ports
+ * and hand-written JSON may serialise the missing field that way.
+ */
+export function isPointsMatch(config: Readonly<MatchConfig>): boolean {
+  return config.pointsMatch !== undefined && config.pointsMatch !== null;
+}
+
+function normalizePointsMatch(config: Readonly<PointsMatchConfig>): Required<PointsMatchConfig> {
+  const { target } = config;
+  if (!(Number.isInteger(target) && target >= 1 && target <= MAX_POINTS_TARGET)) {
+    throw new RangeError(
+      `pointsMatch.target must be an integer from 1 to ${MAX_POINTS_TARGET}, got ${target}`,
+    );
+  }
+  const end = config.end ?? "raceTo";
+  if (!VALID_POINTS_END.includes(end)) {
+    throw new RangeError(`unknown pointsMatch.end rule ${end}`);
+  }
+  const serveChange = config.serveChange ?? 4;
+  if (!(Number.isInteger(serveChange) && serveChange >= 1)) {
+    throw new RangeError(`pointsMatch.serveChange must be an integer >= 1, got ${serveChange}`);
+  }
+  return { target, end, serveChange };
+}
+
+/**
+ * Resolved points-match rules, or null for a set-based match. Unlike
+ * `normalizeConfig` it validates nothing when the field is absent, so the
+ * set-based paths that never normalized (a plain point, `getServingSide`) keep
+ * their behaviour.
+ */
+export function pointsMatchRules(
+  config: Readonly<MatchConfig>,
+): Required<PointsMatchConfig> | null {
+  return isPointsMatch(config) ? normalizeConfig(config).pointsMatch : null;
+}
 
 /**
  * Resolves every optional `MatchConfig` field to its effective value. Pure: the
@@ -31,7 +72,8 @@ const VALID_FINAL_SET: readonly string[] = [
  *
  * Throws `RangeError` on a value outside the documented domain, and when
  * `tieBreakAt` is below `gamesPerSet - 1` (the set would then be won by the
- * tie-break with fewer than `gamesPerSet` games).
+ * tie-break with fewer than `gamesPerSet` games). The set fields are validated
+ * for a points match too, although it does not play by them.
  */
 export function normalizeConfig(config: Readonly<MatchConfig>): NormalizedConfig {
   if (!VALID_SETS.includes(config.sets)) {
@@ -63,6 +105,10 @@ export function normalizeConfig(config: Readonly<MatchConfig>): NormalizedConfig
     tieBreakTo,
     finalSet: config.finalSet ?? (config.superTieBreak ? "matchTieBreak10" : "sameAsOthers"),
     firstServer: config.firstServer ?? "A",
+    pointsMatch:
+      config.pointsMatch !== undefined && config.pointsMatch !== null
+        ? normalizePointsMatch(config.pointsMatch)
+        : null,
   };
 }
 

@@ -22,6 +22,32 @@ export type FinalSetRule =
   | "matchTieBreak7"
   | "matchTieBreak10";
 
+/**
+ * How a points match ends.
+ *
+ * - `raceTo` - the first team to reach `target` points wins (no margin).
+ * - `playAll` - exactly `target` rallies are played; the higher count wins and
+ *   equal counts are a draw.
+ */
+export type PointsEndRule = "raceTo" | "playAll";
+
+/**
+ * Fixed-points rally format of Americano / Mexicano socials: every rally is
+ * worth one point and the match is played to a fixed number.
+ */
+export interface PointsMatchConfig {
+  /** Points the match is played to. Integer, 1..999. Common: 16, 21, 24, 32. */
+  target: number;
+  /**
+   * `raceTo`: first team to reach `target` wins (no margin). `playAll`: exactly
+   * `target` rallies are played; higher count wins; equal counts = draw.
+   * Default `raceTo`.
+   */
+  end?: PointsEndRule;
+  /** The serve passes to the other team after every this many points. Integer >= 1. Default 4. */
+  serveChange?: number;
+}
+
 export interface MatchConfig {
   sets: 1 | 3 | 5;
   scoringMode: ScoringMode;
@@ -39,6 +65,13 @@ export interface MatchConfig {
   tieBreakTo?: 5 | 7 | 10;
   /** Deciding-set rule. Default `superTieBreak ? "matchTieBreak10" : "sameAsOthers"`. */
   finalSet?: FinalSetRule;
+  /**
+   * Makes the match a points match: rallies are counted in `MatchState.pointsMatch`
+   * and there are no games, sets or tie-breaks. `sets`, `scoringMode`,
+   * `superTieBreak` and the set / tie-break fields stay required by type and are
+   * still validated, but are ignored for play. `firstServer` and `teamNames` apply.
+   */
+  pointsMatch?: PointsMatchConfig;
   teamNames?: { A: string; B: string };
   firstServer?: Team;
 }
@@ -53,6 +86,8 @@ export interface NormalizedConfig {
   tieBreakTo: 5 | 7 | 10;
   finalSet: FinalSetRule;
   firstServer: Team;
+  /** Points-match rules with defaults resolved; `null` when the match is not a points match. */
+  pointsMatch: Required<PointsMatchConfig> | null;
 }
 
 export interface TeamScore {
@@ -76,6 +111,13 @@ export interface TieBreakState {
   initialServer: Team;
 }
 
+/** Rally counts of a points match. `initialServer` served the first point. */
+export interface PointsMatchState {
+  A: number;
+  B: number;
+  initialServer: Team;
+}
+
 export interface GameDeuceState {
   failedAdvantageResets: 0 | 1 | 2;
 }
@@ -90,4 +132,10 @@ export interface MatchState {
   winner: Team | null;
   announce: string | null;
   history: MatchState[];
+  /**
+   * Present only in a points match (`config.pointsMatch`), where it holds the
+   * score: `score` stays at its initial zeros, `tieBreak` stays `null` and
+   * `winner` is `null` on a finished match that was drawn.
+   */
+  pointsMatch?: PointsMatchState;
 }

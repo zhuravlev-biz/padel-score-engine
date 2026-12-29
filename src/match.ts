@@ -20,6 +20,13 @@ export function createMatch(config: MatchConfig): MatchState {
 
   // Best of 1 whose only set is replaced by a match tie-break: start straight in it.
   const rules = normalizeConfig(config);
+  if (rules.pointsMatch !== null) {
+    return {
+      ...state,
+      gameDeuceState: undefined,
+      pointsMatch: { A: 0, B: 0, initialServer: state.serving },
+    };
+  }
   const matchTarget = matchTieBreakTarget(rules.finalSet);
   if (rules.setsToWin === 1 && matchTarget !== null) {
     return { ...state, phase: "superTieBreak", tieBreak: initTieBreak(matchTarget, state.serving) };

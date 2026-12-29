@@ -1,6 +1,7 @@
 import {
   initialDeuceState,
   isFinalSet,
+  isPointsMatch,
   isPristineSet,
   matchTieBreakTarget,
   normalizeConfig,
@@ -69,11 +70,13 @@ function reconcileFinalSet(state: Readonly<MatchState>, next: MatchState): Reado
  * `superTieBreak` flag is kept in sync (`true` exactly for `matchTieBreak10`). The phase converts as described in
  * `reconcileFinalSet`. Not a point: no history snapshot, not undoable on its
  * own; no-op (same reference) when finished or the effective rule already matches.
+ *
+ * All three `set*` helpers are no-ops (same reference) on a points match, which
+ * has no sets, games or deuce: the config fields they write are ignored there.
  */
 export function setFinalSet(state: Readonly<MatchState>, rule: FinalSetRule): Readonly<MatchState> {
-  if (state.phase === "finished" || normalizeConfig(state.config).finalSet === rule) {
-    return state;
-  }
+  if (state.phase === "finished" || isPointsMatch(state.config)) return state;
+  if (normalizeConfig(state.config).finalSet === rule) return state;
   const config: MatchConfig = {
     ...state.config,
     superTieBreak: rule === "matchTieBreak10",
@@ -107,7 +110,7 @@ export function setSuperTieBreak(
   state: Readonly<MatchState>,
   enabled: boolean,
 ): Readonly<MatchState> {
-  if (state.phase === "finished") return state;
+  if (state.phase === "finished" || isPointsMatch(state.config)) return state;
 
   const { finalSet } = state.config;
   if (finalSet !== undefined) {
@@ -141,7 +144,11 @@ export function setScoringMode(
   state: Readonly<MatchState>,
   mode: ScoringMode,
 ): Readonly<MatchState> {
-  if (state.phase === "finished" || state.config.scoringMode === mode) {
+  if (
+    state.phase === "finished" ||
+    isPointsMatch(state.config) ||
+    state.config.scoringMode === mode
+  ) {
     return state;
   }
   const config: MatchConfig = { ...state.config, scoringMode: mode };
