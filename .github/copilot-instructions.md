@@ -55,6 +55,7 @@ Star Point tracks `failedAdvantageResets` (0–2) in `GameDeuceState`. It applie
 - All state is immutable — return new objects, never mutate
 - `MatchState.history` holds previous snapshots for undo
 - Always reset per-game state (points, `gameDeuceState`) in `winGame()`
+- A points match (`config.pointsMatch`) keeps its counts in the optional `MatchState.pointsMatch`; `score`, `tieBreak` and `gameDeuceState` stay untouched and no `MatchPhase` value exists for it
 
 ### Types
 - `Team` is always `'teamA' | 'teamB'`

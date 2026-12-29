@@ -10,6 +10,10 @@ This document describes the padel/tennis scoring rules implemented by `padel-sco
 > to 10. The 5-point tie-break with a deciding point at 4-4 is the Fast4 (Tennis Australia)
 > short tie-break.
 >
+> **Points match:** the fixed-points format of Americano / Mexicano socials is not covered by
+> the FIP or ITF rules. It is a social format played by house rules; see
+> [Points match](#points-match-americano--mexicano-socials).
+>
 > Star Point announcement: [Between innovation and tradition: introducing the "Star Point"](https://www.padelfip.com/2025/12/between-innovation-and-tradition-introducing-the-star-point-the-scoring-system-that-appeals-to-everyone/) — padelfip.com, December 2025.
 
 ## Point progression
@@ -211,6 +215,74 @@ Point scores are announced using the server's score first:
 
 During tie-breaks, scores are announced numerically: `"{server points} — {receiver points}"`.
 
+## Points match (Americano / Mexicano socials)
+
+> This format is **not** in the FIP Rules of Padel or in any federation rulebook. It is a
+> popular social format, played by house rules that differ from club to club; the engine
+> implements the common variants and leaves the rest as settings.
+
+In Americano and Mexicano socials a match is not played in games and sets: every rally is
+worth **one point** and the match is played to a fixed number of points. Set
+`config.pointsMatch` to play it:
+
+| Field | Values | Default | Meaning |
+|-------|--------|---------|---------|
+| `target` | integer `1..999` | - | Points the match is played to (commonly 16, 21, 24 or 32) |
+| `end` | `"raceTo" \| "playAll"` | `"raceTo"` | How the match ends, see below |
+| `serveChange` | integer `>= 1` | `4` | The serve passes to the other team after every this many points |
+
+`sets`, `scoringMode`, `superTieBreak` and the set / tie-break fields are still required by
+type and still validated by `normalizeConfig`, but they are ignored for play. `firstServer`
+and `teamNames` apply as usual.
+
+### Ending the match
+
+| `end` | Rule |
+|-------|------|
+| `raceTo` | The first team to reach `target` points wins. No margin: at 20-20 in a match to 21 the next rally decides. |
+| `playAll` | Exactly `target` rallies are played, so the two counts always add up to `target` (e.g. 14-10 in a match of 24). The higher count wins. With an even `target` the counts can be equal: the match is then **drawn**. |
+
+### State
+
+- The counts live in `state.pointsMatch` (`{ A, B, initialServer }`), which exists only in a
+  points match. A set-based match has no such field, so state persisted by earlier versions
+  is unaffected.
+- `phase` is `"inProgress"` while playing and `"finished"` at the end. There is no dedicated
+  phase.
+- `score` (points / games / sets) stays at its initial zeros, `tieBreak` stays `null` and
+  `gameDeuceState` is `undefined` for the whole match.
+- `winner` is the winning team, or `null` on a finished match that was drawn. A draw is the
+  only case where `phase === "finished"` and `winner === null`.
+- `scorePoint` pushes a history snapshot per rally, so `undoLastPoint` works as in any other
+  match, including across a serve change and back out of the finished state.
+- `setScoringMode`, `setFinalSet` and `setSuperTieBreak` are no-ops (same reference).
+
+### Serve
+
+There is no established convention for when the serve changes in a points match (clubs use
+every 4 points, every 2, or some other count), which is why `serveChange` is a setting.
+
+- `firstServer` (default A) serves the first `serveChange` points, then the other team serves
+  `serveChange` points, and so on. After `n` points the server of the next point is the first
+  server when `floor(n / serveChange)` is even. Who wins the rallies does not matter.
+- `state.serving` is that server. On a finished match it holds the team that would have
+  served the next point.
+- Serving side (`getServingSide`): the first point of every serve turn is served from the
+  right and the sides then alternate, i.e. right when `(n % serveChange)` is even. With an odd
+  `serveChange` two consecutive points (the last of one turn, the first of the next) are both
+  served from the right.
+
+The engine tracks the serving *team* only. Which player of the pair serves, and how partners
+rotate between matches of the social, is outside its scope.
+
+### Announcements
+
+| Situation | Call |
+|-----------|------|
+| During play | `"{server points} — {receiver points}"`, using the server of the next point |
+| Match won | `"Match {winner}"` |
+| Match drawn | `"Match drawn"` |
+
 ## Test cases
 
 ### Match creation (`match.test.ts`)
@@ -349,6 +421,22 @@ During tie-breaks, scores are announced numerically: `"{server points} — {rece
 | 13.13 | v1 persisted state | JSON state without new fields continues identically; config bytes unchanged |
 | 13.14 | Tie-break mechanics | Target 5 wins 5-4; 7 and 10 need margin 2; side parity through a 10-point tie-break |
 | 13.15 | `setFinalSet` / `setSuperTieBreak` | Phase conversions, re-targeting, no-ops, legacy flag sync, delegation |
+
+### Points match (`points-match.test.ts`)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 14.1 | Config | Defaults (`raceTo`, `serveChange: 4`); target bounds 1 and 999; invalid `target` / `serveChange` / `end` throw `RangeError`; set fields still validated; JSON `null` = absent; stored config never rewritten |
+| 14.2 | Set-based guard | No `pointsMatch` in config → no `pointsMatch` in state or history, `normalizeConfig(...).pointsMatch === null`, 1.3 state shape |
+| 14.3 | Creation | Counts 0-0, phase `inProgress`, `tieBreak` null, no deuce state even for star point, best-of-1 match tie-break rule ignored, `firstServer` |
+| 14.4 | `raceTo` | First to target wins without a margin; target 1; total reaching the target does not finish; `score` untouched; scoring after the finish throws |
+| 14.5 | `playAll` | Exactly `target` rallies; higher count wins even after losing the last rally; even-target draw (`winner: null`); odd target; target 1 |
+| 14.6 | Serve rotation | `serveChange` 1, 2, 4, one that does not divide the target, one above the target; `firstServer: B`; independent of rally winners |
+| 14.7 | Serving side | Right-left within a turn, restart from the right every turn, right when finished |
+| 14.8 | Announcements | Server count first with the next server; `"Match {winner}"` with default labels and team names; `"Match drawn"`; `formatAnnouncement` serving suffix |
+| 14.9 | Undo | Previous counts; across a serve change; out of a finished match and out of a draw; back to the start |
+| 14.10 | Persistence | Mid-match state survives a JSON round-trip and continues identically; serialised shape; config without counts in the state throws |
+| 14.11 | Live-config helpers | `setScoringMode` / `setFinalSet` / `setSuperTieBreak` return the same reference |
 
 ### Integration (`scoring.test.ts`)
 

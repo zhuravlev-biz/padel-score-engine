@@ -16,6 +16,7 @@ Author: [Alexey Zhuravlev](https://www.zhuravlev.biz/en).
 - Super / match tie-break (10 or 7 points, 2-point lead, played instead of the final set)
 - Configurable sets (best of 1, 3 or 5), games per set (4, 6, 8), tie-break score or advantage sets
 - Tennis formats: Grand Slam final set, advantage final set, pro set, ITF short sets, Fast4
+- Points match: the fixed-points rally format of Americano / Mexicano socials (race to N, or play N rallies)
 - Undo with snapshot-based history
 - Serve rotation tracking
 - Announcement string generation ("Fifteen — Love")
@@ -257,6 +258,7 @@ s.phase;             // 'inProgress' | 'tieBreak' | 'superTieBreak' | 'finished'
 s.serving;           // 'A'        — which team is serving
 s.winner;            // null       — set when phase is 'finished'
 s.announce;          // 'Fifteen — Love' — human-readable announcement
+s.pointsMatch;       // undefined  — { A, B, initialServer } in a points match only
 ```
 
 ## API
@@ -274,6 +276,7 @@ Creates a new match with the given configuration.
 | `tieBreakAt` | `number \| null` | Optional. Games-all score that starts a tie-break (default `gamesPerSet`); `null` = advantage sets |
 | `tieBreakTo` | `5 \| 7 \| 10` | Optional. Tie-break length (default `7`). `5` = Fast4-style short tie-break: first to 5, the point at 4-4 decides |
 | `finalSet` | `FinalSetRule` | Optional. Deciding-set rule (see below) |
+| `pointsMatch` | `PointsMatchConfig` | Optional. Makes the match a points match (see [Points match](#points-match-americano--mexicano)); the set and deuce fields above are then ignored for play |
 | `teamNames` | `{ A: string; B: string }` | Optional display names |
 | `firstServer` | `Team` | Optional. Which team serves first (defaults to `'A'`) |
 
@@ -303,13 +306,56 @@ createMatch({ sets: 5, scoringMode: 'advantage', superTieBreak: false, finalSet:
 createMatch({ sets: 1, scoringMode: 'advantage', superTieBreak: false, gamesPerSet: 8 });
 ```
 
+#### Points match (Americano / Mexicano)
+
+In Americano and Mexicano socials every rally is worth one point and the match is played to a
+fixed number of points. This is a social format played by house rules, not something from the
+FIP Rules of Padel. Set `pointsMatch` to play it:
+
+| `PointsMatchConfig` field | Type | Description |
+|---|---|---|
+| `target` | `number` | Points the match is played to. Integer, 1 to 999 (commonly 16, 21, 24, 32) |
+| `end` | `'raceTo' \| 'playAll'` | Optional (default `'raceTo'`). `'raceTo'`: the first team to reach `target` wins, no margin. `'playAll'`: exactly `target` rallies are played, the higher count wins, equal counts are a draw |
+| `serveChange` | `number` | Optional (default `4`). The serve passes to the other team after every this many points. Clubs differ on this, so it is a setting |
+
+```ts
+// First to 21
+let s = createMatch({ sets: 1, scoringMode: 'goldenPoint', superTieBreak: false, pointsMatch: { target: 21 } });
+s = scorePoint(s, 'A');
+s.pointsMatch; // { A: 1, B: 0, initialServer: 'A' }
+s.announce;    // '1 — 0'
+
+// 24 rallies, serve changes every 4 points; 12-12 is a draw
+createMatch({
+  sets: 1,
+  scoringMode: 'goldenPoint',
+  superTieBreak: false,
+  pointsMatch: { target: 24, end: 'playAll', serveChange: 4 },
+});
+```
+
+What a points match looks like in `MatchState`:
+
+- The counts are in `state.pointsMatch` (`{ A, B, initialServer }`). The field exists only in a
+  points match; a set-based match does not have it.
+- `phase` is `'inProgress'` during play and `'finished'` at the end. `score`, `tieBreak` and
+  `gameDeuceState` keep their initial values (`sets`, `scoringMode` and `superTieBreak` are
+  still required by the type and validated, but not used).
+- `winner` is the winning team, or `null` when a `'playAll'` match ends level. So in a points
+  match `phase === 'finished'` does not imply a non-null `winner`.
+- `serving` changes every `serveChange` points starting with `firstServer`; `getServingSide`
+  returns `'right'` for the first point of each serve turn and alternates from there.
+- `announce` is `'<server> — <receiver>'` during play, then `'Match <team>'` or `'Match drawn'`.
+- `undoLastPoint` works as usual. `setScoringMode`, `setFinalSet` and `setSuperTieBreak` are
+  no-ops.
+
 ### `normalizeConfig(config: MatchConfig): NormalizedConfig`
 
-Resolves every default: `{ sets, setsToWin, scoringMode, gamesPerSet, tieBreakAt, tieBreakTo, finalSet, firstServer }`. Pure - the engine uses it wherever it reads a rule and never writes the result back into the stored `config`. Throws `RangeError` on a value outside the documented domain (`sets`, `gamesPerSet`, `tieBreakTo`, `finalSet` from untyped JSON) and when `tieBreakAt` is neither `null` nor an integer `>= gamesPerSet - 1` (a lower value would end a set with fewer than `gamesPerSet` games). `createMatch` and `scorePoint` call it, so an invalid config fails at creation.
+Resolves every default: `{ sets, setsToWin, scoringMode, gamesPerSet, tieBreakAt, tieBreakTo, finalSet, firstServer, pointsMatch }`. `pointsMatch` is `{ target, end, serveChange }` for a points match and `null` otherwise; invalid points-match values throw `RangeError` too. Pure - the engine uses it wherever it reads a rule and never writes the result back into the stored `config`. Throws `RangeError` on a value outside the documented domain (`sets`, `gamesPerSet`, `tieBreakTo`, `finalSet` from untyped JSON) and when `tieBreakAt` is neither `null` nor an integer `>= gamesPerSet - 1` (a lower value would end a set with fewer than `gamesPerSet` games). `createMatch` and `scorePoint` call it, so an invalid config fails at creation.
 
 ### `scorePoint(state: MatchState, team: Team): MatchState`
 
-Scores a point for the given team. Returns a new `MatchState` (never mutates). Throws if the match is already finished.
+Scores a point for the given team. Returns a new `MatchState` (never mutates). Throws if the match is already finished. In a points match it adds one to the team's count in `state.pointsMatch`.
 
 ### `undoLastPoint(state: MatchState): MatchState`
 
@@ -335,11 +381,11 @@ Returns the announcement string from state. When `includeServing` is `true`, app
 
 ### `getServingSide(state: MatchState): ServingSide`
 
-Returns `'right'` or `'left'` indicating which court side the server should serve from. Derived from the current score: even total points → right (deuce side), odd → left (advantage side). Works for regular games and tie-breaks.
+Returns `'right'` or `'left'` indicating which court side the server should serve from. Derived from the current score: even total points → right (deuce side), odd → left (advantage side). Works for regular games and tie-breaks. In a points match the first point of each serve turn is from the right and the sides alternate within the turn.
 
 ### Types
 
-All types are exported: `Team`, `ScoringMode`, `GamePoint`, `MatchConfig`, `FinalSetRule`, `NormalizedConfig`, `TeamScore`, `Score`, `MatchPhase`, `TieBreakState`, `GameDeuceState`, `MatchState`, `ServingSide`.
+All types are exported: `Team`, `ScoringMode`, `GamePoint`, `MatchConfig`, `FinalSetRule`, `PointsMatchConfig`, `PointsEndRule`, `NormalizedConfig`, `TeamScore`, `Score`, `MatchPhase`, `TieBreakState`, `GameDeuceState`, `PointsMatchState`, `MatchState`, `ServingSide`.
 
 `Team` is `'A' | 'B'`.
 
