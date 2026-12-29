@@ -44,6 +44,7 @@ describe("normalizeConfig", () => {
       tieBreakTo: 7,
       finalSet: "sameAsOthers",
       firstServer: "A",
+      pointsMatch: null,
     });
   });
 

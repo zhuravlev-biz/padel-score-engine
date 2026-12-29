@@ -3,11 +3,20 @@ import {
   isFinalSet,
   matchTieBreakTarget,
   normalizeConfig,
+  pointsMatchRules,
   setTieBreakRule,
 } from "./rules.js";
-import { opponent, tieBreakServer, toggleServe } from "./serve.js";
+import { opponent, pointsMatchServer, tieBreakServer, toggleServe } from "./serve.js";
 import { initTieBreak, scoreTieBreakPoint } from "./tiebreak.js";
-import type { GamePoint, MatchState, Score, Team, TeamScore } from "./types.js";
+import type {
+  GamePoint,
+  MatchState,
+  PointsMatchConfig,
+  PointsMatchState,
+  Score,
+  Team,
+  TeamScore,
+} from "./types.js";
 
 export { setFinalSet, setScoringMode, setSuperTieBreak } from "./live-config.js";
 
@@ -291,6 +300,61 @@ function scoreTieBreak(state: MatchState, team: Team): Readonly<MatchState> {
   return nextState;
 }
 
+// Decided from the counts alone, never from who scored last: a state whose
+// counts already passed the target (a target lowered outside the engine) ends
+// on the next point with the team that is actually ahead.
+function pointsMatchWinner(
+  pm: Readonly<PointsMatchState>,
+  rules: Readonly<Required<PointsMatchConfig>>,
+): { finished: boolean; winner: Team | null } {
+  if (rules.end === "raceTo") {
+    if (pm.A < rules.target && pm.B < rules.target) return { finished: false, winner: null };
+    if (pm.A === pm.B) return { finished: true, winner: null };
+    return { finished: true, winner: pm.A > pm.B ? "A" : "B" };
+  }
+  if (pm.A + pm.B < rules.target) return { finished: false, winner: null };
+  if (pm.A === pm.B) return { finished: true, winner: null };
+  return { finished: true, winner: pm.A > pm.B ? "A" : "B" };
+}
+
+function isCount(value: unknown): boolean {
+  return Number.isInteger(value) && Number(value) >= 0;
+}
+
+function scorePointsMatch(
+  state: MatchState,
+  team: Team,
+  rules: Readonly<Required<PointsMatchConfig>>,
+): Readonly<MatchState> {
+  const previous = state.pointsMatch;
+  if (!previous) {
+    throw new Error("Points match state has no pointsMatch counts; create it with createMatch");
+  }
+  if (!isCount(previous.A) || !isCount(previous.B)) {
+    throw new Error(
+      `Points match counts must be non-negative integers, got A=${previous.A} B=${previous.B}`,
+    );
+  }
+  const pointsMatch: PointsMatchState = { ...previous, [team]: previous[team] + 1 };
+  const serving = pointsMatchServer(
+    pointsMatch.initialServer,
+    pointsMatch.A + pointsMatch.B,
+    rules.serveChange,
+  );
+  const next: MatchState = { ...state, pointsMatch, serving };
+
+  const { finished, winner } = pointsMatchWinner(pointsMatch, rules);
+  if (finished) {
+    return {
+      ...next,
+      phase: "finished",
+      winner,
+      announce: winner === null ? "Match drawn" : `Match ${teamLabel(state, winner)}`,
+    };
+  }
+  return { ...next, announce: `${pointsMatch[serving]} — ${pointsMatch[opponent(serving)]}` };
+}
+
 export function scorePoint(state: MatchState, team: Team): Readonly<MatchState> {
   if (state.phase === "finished") {
     throw new Error("Match is already finished");
@@ -300,6 +364,14 @@ export function scorePoint(state: MatchState, team: Team): Readonly<MatchState> 
     ...state,
     history: [...state.history, state],
   };
+
+  const pointsRules = pointsMatchRules(state.config);
+  if (pointsRules !== null) {
+    return scorePointsMatch(withHistory, team, pointsRules);
+  }
+  if (state.pointsMatch) {
+    throw new Error("State has pointsMatch counts but its config is not a points match");
+  }
 
   if (withHistory.phase === "tieBreak" || withHistory.phase === "superTieBreak") {
     return scoreTieBreak(withHistory, team);
