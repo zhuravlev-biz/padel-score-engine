@@ -58,7 +58,7 @@ Star Point tracks `failedAdvantageResets` (0–2) in `GameDeuceState`. It applie
 - A points match (`config.pointsMatch`) keeps its counts in the optional `MatchState.pointsMatch`; `score`, `tieBreak` and `gameDeuceState` stay untouched and no `MatchPhase` value exists for it
 
 ### Types
-- `Team` is always `'teamA' | 'teamB'`
+- `Team` is always `'A' | 'B'`
 - `GamePoint` is `'0' | '15' | '30' | '40' | 'AD'`
 - `ScoringMode` is `'goldenPoint' | 'advantage' | 'starPoint'`
 - Keep types in `types.ts`, export them from `index.ts`

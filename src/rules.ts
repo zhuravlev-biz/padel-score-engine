@@ -26,12 +26,16 @@ const VALID_FINAL_SET: readonly string[] = [
 ];
 const VALID_POINTS_END: readonly string[] = ["raceTo", "playAll"];
 const MAX_POINTS_TARGET = 999;
+const MAX_SERVE_CHANGE = 999;
+export const DEFAULT_SERVE_CHANGE = 4;
 
 /**
  * Whether the config describes a points match. `null` counts as absent: ports
  * and hand-written JSON may serialise the missing field that way.
  */
-export function isPointsMatch(config: Readonly<MatchConfig>): boolean {
+export function isPointsMatch(
+  config: Readonly<MatchConfig>,
+): config is Readonly<MatchConfig> & { pointsMatch: PointsMatchConfig } {
   return config.pointsMatch !== undefined && config.pointsMatch !== null;
 }
 
@@ -46,9 +50,11 @@ function normalizePointsMatch(config: Readonly<PointsMatchConfig>): Required<Poi
   if (!VALID_POINTS_END.includes(end)) {
     throw new RangeError(`unknown pointsMatch.end rule ${end}`);
   }
-  const serveChange = config.serveChange ?? 4;
-  if (!(Number.isInteger(serveChange) && serveChange >= 1)) {
-    throw new RangeError(`pointsMatch.serveChange must be an integer >= 1, got ${serveChange}`);
+  const serveChange = config.serveChange ?? DEFAULT_SERVE_CHANGE;
+  if (!(Number.isInteger(serveChange) && serveChange >= 1 && serveChange <= MAX_SERVE_CHANGE)) {
+    throw new RangeError(
+      `pointsMatch.serveChange must be an integer from 1 to ${MAX_SERVE_CHANGE}, got ${serveChange}`,
+    );
   }
   return { target, end, serveChange };
 }
@@ -105,10 +111,7 @@ export function normalizeConfig(config: Readonly<MatchConfig>): NormalizedConfig
     tieBreakTo,
     finalSet: config.finalSet ?? (config.superTieBreak ? "matchTieBreak10" : "sameAsOthers"),
     firstServer: config.firstServer ?? "A",
-    pointsMatch:
-      config.pointsMatch !== undefined && config.pointsMatch !== null
-        ? normalizePointsMatch(config.pointsMatch)
-        : null,
+    pointsMatch: isPointsMatch(config) ? normalizePointsMatch(config.pointsMatch) : null,
   };
 }
 

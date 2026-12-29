@@ -229,7 +229,7 @@ worth **one point** and the match is played to a fixed number of points. Set
 |-------|--------|---------|---------|
 | `target` | integer `1..999` | - | Points the match is played to (commonly 16, 21, 24 or 32) |
 | `end` | `"raceTo" \| "playAll"` | `"raceTo"` | How the match ends, see below |
-| `serveChange` | integer `>= 1` | `4` | The serve passes to the other team after every this many points |
+| `serveChange` | integer 1..999 | `4` | The serve passes to the other team after every this many points |
 
 `sets`, `scoringMode`, `superTieBreak` and the set / tie-break fields are still required by
 type and still validated by `normalizeConfig`, but they are ignored for play. `firstServer`
@@ -437,6 +437,7 @@ rotate between matches of the social, is outside its scope.
 | 14.9 | Undo | Previous counts; across a serve change; out of a finished match and out of a draw; back to the start |
 | 14.10 | Persistence | Mid-match state survives a JSON round-trip and continues identically; serialised shape; config without counts in the state throws |
 | 14.11 | Live-config helpers | `setScoringMode` / `setFinalSet` / `setSuperTieBreak` return the same reference |
+| 14.12 | Mismatched and malformed states | `raceTo` decided from the counts when they already passed the target; non-integer or negative counts throw; counts on a set-based config throw; `getServingSide` never throws; a literal 1.3.0 state plays on by set rules |
 
 ### Integration (`scoring.test.ts`)
 

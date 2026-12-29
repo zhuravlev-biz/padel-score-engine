@@ -256,7 +256,7 @@ s.score.A.sets;      // 0          — sets won
 s.score.A.setGames;  // [0]        — games won per set (array)
 s.phase;             // 'inProgress' | 'tieBreak' | 'superTieBreak' | 'finished'
 s.serving;           // 'A'        — which team is serving
-s.winner;            // null       — set when phase is 'finished'
+s.winner;            // null       — set when phase is 'finished' (stays null for a drawn points match)
 s.announce;          // 'Fifteen — Love' — human-readable announcement
 s.pointsMatch;       // undefined  — { A, B, initialServer } in a points match only
 ```
@@ -316,7 +316,7 @@ FIP Rules of Padel. Set `pointsMatch` to play it:
 |---|---|---|
 | `target` | `number` | Points the match is played to. Integer, 1 to 999 (commonly 16, 21, 24, 32) |
 | `end` | `'raceTo' \| 'playAll'` | Optional (default `'raceTo'`). `'raceTo'`: the first team to reach `target` wins, no margin. `'playAll'`: exactly `target` rallies are played, the higher count wins, equal counts are a draw |
-| `serveChange` | `number` | Optional (default `4`). The serve passes to the other team after every this many points. Clubs differ on this, so it is a setting |
+| `serveChange` | `number` | Optional (default `4`, integer 1..999). The serve passes to the other team after every this many points. Clubs differ on this, so it is a setting |
 
 ```ts
 // First to 21
@@ -337,14 +337,18 @@ createMatch({
 What a points match looks like in `MatchState`:
 
 - The counts are in `state.pointsMatch` (`{ A, B, initialServer }`). The field exists only in a
-  points match; a set-based match does not have it.
+  points match; a set-based match does not have it. To tell the two apart, check
+  `state.pointsMatch`: config and state always agree in a state the engine produced, and
+  `scorePoint` throws on one where they do not (a points-match config without counts, or counts
+  without a points-match config), or where a count is not a non-negative integer.
 - `phase` is `'inProgress'` during play and `'finished'` at the end. `score`, `tieBreak` and
   `gameDeuceState` keep their initial values (`sets`, `scoringMode` and `superTieBreak` are
   still required by the type and validated, but not used).
 - `winner` is the winning team, or `null` when a `'playAll'` match ends level. So in a points
   match `phase === 'finished'` does not imply a non-null `winner`.
 - `serving` changes every `serveChange` points starting with `firstServer`; `getServingSide`
-  returns `'right'` for the first point of each serve turn and alternates from there.
+  returns `'right'` for the first point of each serve turn and alternates from there. It never
+  throws: an unusable `serveChange` in a stored config falls back to 4.
 - `announce` is `'<server> — <receiver>'` during play, then `'Match <team>'` or `'Match drawn'`.
 - `undoLastPoint` works as usual. `setScoringMode`, `setFinalSet` and `setSuperTieBreak` are
   no-ops.

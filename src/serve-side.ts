@@ -1,4 +1,4 @@
-import { pointsMatchRules } from "./rules.js";
+import { DEFAULT_SERVE_CHANGE, isPointsMatch } from "./rules.js";
 import type { GamePoint, MatchState } from "./types.js";
 
 export type ServingSide = "right" | "left";
@@ -21,9 +21,15 @@ export function getServingSide({
   if (phase === "finished") return "right";
 
   // Points match: every serve turn starts from the right, then sides alternate.
-  const pointsRules = pointsMatch ? pointsMatchRules(config) : null;
-  if (pointsMatch && pointsRules) {
-    const inTurn = (pointsMatch.A + pointsMatch.B) % pointsRules.serveChange;
+  // This is called while rendering, so it never validates: an unusable
+  // `serveChange` falls back to the default instead of throwing.
+  if (pointsMatch && isPointsMatch(config)) {
+    const { serveChange } = config.pointsMatch;
+    const turn =
+      Number.isInteger(serveChange) && Number(serveChange) >= 1
+        ? Number(serveChange)
+        : DEFAULT_SERVE_CHANGE;
+    const inTurn = (pointsMatch.A + pointsMatch.B) % turn;
     return inTurn % 2 === 0 ? "right" : "left";
   }
 

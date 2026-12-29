@@ -18,8 +18,8 @@ export function createMatch(config: MatchConfig): MatchState {
     history: [],
   };
 
-  // Best of 1 whose only set is replaced by a match tie-break: start straight in it.
   const rules = normalizeConfig(config);
+  // Points match: no games or sets, so no deuce state and no tie-break start.
   if (rules.pointsMatch !== null) {
     return {
       ...state,
@@ -27,6 +27,7 @@ export function createMatch(config: MatchConfig): MatchState {
       pointsMatch: { A: 0, B: 0, initialServer: state.serving },
     };
   }
+  // Best of 1 whose only set is replaced by a match tie-break: start straight in it.
   const matchTarget = matchTieBreakTarget(rules.finalSet);
   if (rules.setsToWin === 1 && matchTarget !== null) {
     return { ...state, phase: "superTieBreak", tieBreak: initTieBreak(matchTarget, state.serving) };

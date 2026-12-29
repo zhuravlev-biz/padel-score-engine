@@ -491,7 +491,9 @@ describe("points match: undo", () => {
 describe("points match: persistence", () => {
   it("round-trips a mid-match state through JSON and continues identically", () => {
     const cfg = config({ target: 11, serveChange: 3 }, { firstServer: "B" });
-    const live = points(createMatch(cfg), "ABBAB");
+    // History nests every earlier snapshot, so its JSON doubles per point:
+    // persist without it, as a consumer would.
+    const live: MatchState = { ...points(createMatch(cfg), "ABBAB"), history: [] };
     const revived: MatchState = JSON.parse(JSON.stringify(live));
     expect(revived).toEqual(live);
     expect(revived.pointsMatch).toEqual({ A: 2, B: 3, initialServer: "B" });
@@ -501,7 +503,6 @@ describe("points match: persistence", () => {
     const a = points(live, rest);
     const b = points(revived, rest);
     expect(b).toEqual(a);
-    expect(JSON.stringify(b)).toBe(JSON.stringify(a));
     expect(b.phase).toBe("finished");
     expect(b.winner).toBe("B");
     expect(counts(undoLastPoint(b))).toEqual(counts(undoLastPoint(a)));
@@ -556,5 +557,96 @@ describe("points match: live-config helpers are no-ops", () => {
     expect(setScoringMode(s, "advantage")).toBe(s);
     expect(setFinalSet(s, "advantage")).toBe(s);
     expect(setSuperTieBreak(s, true)).toBe(s);
+  });
+});
+
+describe("points match: mismatched and malformed states", () => {
+  it("decides raceTo from the counts, not from who scored last", () => {
+    const live = points(createMatch(config({ target: 21 })), "AAAAAAB");
+    const lowered: MatchState = { ...live, config: config({ target: 5 }) };
+    const s = scorePoint(lowered, "B");
+    expect(s.phase).toBe("finished");
+    expect(s.winner).toBe("A");
+    expect(counts(s)).toEqual([6, 2]);
+  });
+
+  it("rejects counts that are not non-negative integers", () => {
+    const live = createMatch(config({ target: 5 }));
+    const bad = (pm: unknown): MatchState =>
+      JSON.parse(JSON.stringify({ ...live, pointsMatch: pm }));
+    expect(() => scorePoint(bad({ A: "1", B: 1, initialServer: "A" }), "A")).toThrow(/counts/);
+    expect(() => scorePoint(bad({ A: 1, B: -1, initialServer: "A" }), "A")).toThrow(/counts/);
+    expect(() => scorePoint(bad({ A: 1.5, B: 0, initialServer: "A" }), "A")).toThrow(/counts/);
+  });
+
+  it("rejects points counts on a state whose config is set-based", () => {
+    const live = points(createMatch(config({ target: 16 })), "AB");
+    const stale: MatchState = { ...live, config: BASE };
+    expect(() => scorePoint(stale, "A")).toThrow(/not a points match/);
+  });
+
+  it("treats a null pointsMatch in the state as absent for a set-based match", () => {
+    const revived: MatchState = JSON.parse(
+      JSON.stringify({ ...createMatch(BASE), pointsMatch: null }),
+    );
+    expect(scorePoint(revived, "A").score.A.points).toBe("15");
+    expect(getServingSide(revived)).toBe("right");
+  });
+
+  it("getServingSide never throws on an invalid points-match config", () => {
+    const live = points(createMatch(config({ target: 16, serveChange: 3 })), "AAA");
+    const stored = { ...live, history: [] };
+    const badEnd: MatchState = JSON.parse(
+      JSON.stringify({
+        ...stored,
+        config: { ...BASE, pointsMatch: { target: 16, serveChange: 3, end: "winBy2" } },
+      }),
+    );
+    expect(getServingSide(badEnd)).toBe("right");
+
+    const badSets: MatchState = JSON.parse(
+      JSON.stringify({ ...stored, config: { ...stored.config, gamesPerSet: 5 } }),
+    );
+    expect(getServingSide(badSets)).toBe("right");
+
+    const badTurn: MatchState = {
+      ...live,
+      config: { ...BASE, pointsMatch: { target: 16, serveChange: 0 } },
+    };
+    // Falls back to the default interval of 4: the fourth point is from the left.
+    expect(getServingSide(badTurn)).toBe("left");
+  });
+
+  it("getServingSide uses set rules when the state has no counts", () => {
+    const setBased = createMatch(BASE);
+    const mismatched: MatchState = { ...scorePoint(setBased, "A"), config: config({ target: 16 }) };
+    expect(getServingSide(mismatched)).toBe("left");
+  });
+
+  it("createMatch rejects an invalid serveChange", () => {
+    expect(() => createMatch(config({ target: 16, serveChange: 0 }))).toThrow(RangeError);
+    expect(() => createMatch(config({ target: 16, serveChange: 1000 }))).toThrow(RangeError);
+  });
+
+  it("names the would-be next server in the serving suffix after the end", () => {
+    const won = points(createMatch(config({ target: 4 })), "AAAA");
+    expect(formatAnnouncement(won, { includeServing: true })).toBe("Match Team A (Team B serving)");
+    const drawn = points(createMatch(config({ target: 4, end: "playAll" })), "ABAB");
+    expect(formatAnnouncement(drawn, { includeServing: true })).toBe(
+      "Match drawn (Team B serving)",
+    );
+  });
+});
+
+describe("points match: a 1.3.0 state plays on unchanged", () => {
+  it("revives a literal 1.3.0 mid-match JSON and scores by set rules", () => {
+    const stored = `{"config":{"sets":3,"scoringMode":"goldenPoint","superTieBreak":false},"score":{"A":{"points":"30","games":2,"sets":0,"setGames":[2]},"B":{"points":"40","games":1,"sets":0,"setGames":[1]}},"phase":"inProgress","serving":"B","tieBreak":null,"winner":null,"announce":"Forty — Thirty","history":[]}`;
+    const revived: MatchState = JSON.parse(stored);
+    const s = scorePoint(revived, "B");
+    expect(s.score.B.games).toBe(2);
+    expect(s.score.A.points).toBe("0");
+    expect(s.serving).toBe("A");
+    expect("pointsMatch" in s).toBe(false);
+    expect(undoLastPoint(s)).toBe(revived);
   });
 });
